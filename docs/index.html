@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>HK Al Brooks Scanner</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; background: #0f172a; color: #e2e8f0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #334155; text-align: left; }
+    .bull { color: #00c853; font-weight: 600; }
+    .bear { color: #ff1744; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>HK Al Brooks Signals (H1/H2, L1/L2, BO+FT)</h1>
+  <div id="meta">Loading...</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Ticker</th><th>As Of</th><th>State</th><th>Signal</th><th>Priority</th><th>Stop Ref</th><th>EMA20 Dist %</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <script>
+    fetch('./signals.json').then(r => r.json()).then(d => {
+      document.getElementById('meta').textContent = `Updated: ${d.generated_at_utc} | Count: ${d.count}`;
+      const tb = document.getElementById('tbody');
+      d.rows.forEach(row => {
+        const cls = row.ab_priority > 0 ? 'bull' : (row.ab_priority < 0 ? 'bear' : '');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${row.ticker}</td><td>${row.ab_asof_date ?? '-'}</td><td>${row.ab_state}</td>` +
+          `<td class="${cls}">${row.ab_signal}</td><td>${row.ab_priority}</td>` +
+          `<td>${row.ab_stop_ref ?? '-'}</td><td>${row.ab_ema20_dist_pct ?? '-'}</td>`;
+        tb.appendChild(tr);
+      });
+    });
+  </script>
+</body>
+</html>
