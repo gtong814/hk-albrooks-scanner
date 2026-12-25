@@ -1,0 +1,79 @@
+{
+  "generated_at_utc": "2026-12-25T08:03:10.609450+00:00",
+  "count": 6,
+  "bull_triggers": 0,
+  "rows": [
+    {
+      "ticker": "01177.HK",
+      "ab_state": "NA",
+      "ab_signal": "NA",
+      "ab_priority": 0,
+      "ab_stop_ref": null,
+      "ab_ema20_dist_pct": null,
+      "ab_asof_date": null,
+      "last_close": null,
+      "chg_1d_pct": null,
+      "vol_ratio_20": null
+    },
+    {
+      "ticker": "02899.HK",
+      "ab_state": "NA",
+      "ab_signal": "NA",
+      "ab_priority": 0,
+      "ab_stop_ref": null,
+      "ab_ema20_dist_pct": null,
+      "ab_asof_date": null,
+      "last_close": null,
+      "chg_1d_pct": null,
+      "vol_ratio_20": null
+    },
+    {
+      "ticker": "06693.HK",
+      "ab_state": "NA",
+      "ab_signal": "NA",
+      "ab_priority": 0,
+      "ab_stop_ref": null,
+      "ab_ema20_dist_pct": null,
+      "ab_asof_date": null,
+      "last_close": null,
+      "chg_1d_pct": null,
+      "vol_ratio_20": null
+    },
+    {
+      "ticker": "00700.HK",
+      "ab_state": "NA",
+      "ab_signal": "NA",
+      "ab_priority": 0,
+      "ab_stop_ref": null,
+      "ab_ema20_dist_pct": null,
+      "ab_asof_date": null,
+      "last_close": null,
+      "chg_1d_pct": null,
+      "vol_ratio_20": null
+    },
+    {
+      "ticker": "09988.HK",
+      "ab_state": "NA",
+      "ab_signal": "NA",
+      "ab_priority": 0,
+      "ab_stop_ref": null,
+      "ab_ema20_dist_pct": null,
+      "ab_asof_date": null,
+      "last_close": null,
+      "chg_1d_pct": null,
+      "vol_ratio_20": null
+    },
+    {
+      "ticker": "09880.HK",
+      "ab_state": "NA",
+      "ab_signal": "NA",
+      "ab_priority": 0,
+      "ab_stop_ref": null,
+      "ab_ema20_dist_pct": null,
+      "ab_asof_date": null,
+      "last_close": null,
+      "chg_1d_pct": null,
+      "vol_ratio_20": null
+    }
+  ]
+}
