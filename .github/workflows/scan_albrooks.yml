@@ -33,8 +33,15 @@ jobs:
           git add docs/signals.json
           if ! git diff --staged --quiet; then
             git commit -m "chore: update Al Brooks HK signals"
+            pushed=0
             for i in 1 2 3; do
-              git pull --rebase --autostash origin main && git push && break
+              git pull --rebase --autostash origin main
+              if git push; then
+                pushed=1
+                break
+              fi
               sleep 3
             done
+            test "$pushed" -eq 1
           fi
+
