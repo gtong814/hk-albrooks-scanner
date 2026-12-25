@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import sys
 import time
@@ -9,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import requests
 import yfinance as yf
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,68 +135,98 @@ def _fallback_summarize(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def _fetch_akshare_hk_daily(ticker: str) -> pd.DataFrame:
-    if ak is None:
-        return pd.DataFrame()
-    code = ticker.replace(".HK", "").zfill(5)
-    try:
-        raw = ak.stock_hk_daily(symbol=code, adjust="qfq")
-        if raw is None or raw.empty:
-            return pd.DataFrame()
-        df = raw.copy()
-        rename_map = {
-            "date": "Date",
-            "open": "open",
-            "high": "high",
-            "low": "low",
-            "close": "close",
-            "volume": "volume",
-        }
-        df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
-        if "Date" in df.columns:
+def _fetch_stooq_hk_daily(ticker: str) -> tuple[pd.DataFrame, str | None]:
+    digits = "".join(ch for ch in ticker.replace(".HK", "") if ch.isdigit())
+    if not digits:
+        return pd.DataFrame(), "invalid_hk_ticker"
+    candidates = [f"{int(digits)}.hk", f"{digits.zfill(4)}.hk"]
+    headers = {"User-Agent": "Mozilla/5.0"}
+    last_err: str | None = None
+    for sym in candidates:
+        url = f"https://stooq.com/q/d/l/?s={sym}&i=d"
+        try:
+            resp = requests.get(url, headers=headers, timeout=15)
+            resp.raise_for_status()
+            text = resp.text.strip()
+            if not text or "No data" in text or "Date,Open" not in text:
+                last_err = f"stooq_empty:{sym}"
+                continue
+            df = pd.read_csv(io.StringIO(text))
+            if "Date" not in df.columns:
+                last_err = f"stooq_no_date:{sym}"
+                continue
             df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
             df = df.dropna(subset=["Date"]).set_index("Date")
-        return _fallback_normalize_ohlcv(df).tail(150)
-    except Exception:
-        return pd.DataFrame()
-
-
-def fetch_hk_history(ticker: str, retries: int = 2) -> tuple[pd.DataFrame, str, str | None]:
-    last_err: str | None = None
-    norm_fn = normalize_ohlcv or _fallback_normalize_ohlcv
-
-    for attempt in range(retries):
-        try:
-            df = yf.download(
-                ticker,
-                period="6mo",
-                interval="1d",
-                auto_adjust=True,
-                progress=False,
-                threads=False,
-            )
-            clean = norm_fn(df)
+            clean = _fallback_normalize_ohlcv(df).tail(180)
             if not clean.empty:
-                return clean, "yfinance_download", None
+                return clean, None
         except Exception as exc:
-            last_err = f"yf_download: {exc}"
+            last_err = f"stooq_err:{sym}:{exc}"
+    return pd.DataFrame(), last_err
 
+
+def _fetch_akshare_hk_sina(ticker: str) -> tuple[pd.DataFrame, str | None]:
+    if ak is None:
+        return pd.DataFrame(), "akshare_not_installed"
+    fn = getattr(ak, "stock_hk_hist_sina", None)
+    if fn is None:
+        return pd.DataFrame(), "akshare_missing_stock_hk_hist_sina"
+    code = "".join(ch for ch in ticker.replace(".HK", "") if ch.isdigit()).zfill(5)
+    try:
+        raw = fn(symbol=code)
+        if raw is None or raw.empty:
+            return pd.DataFrame(), "akshare_empty"
+        df = raw.copy()
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.dropna(subset=["date"]).set_index("date")
+        clean = _fallback_normalize_ohlcv(df).tail(180)
+        if clean.empty:
+            return pd.DataFrame(), "akshare_clean_empty"
+        return clean, None
+    except Exception as exc:
+        return pd.DataFrame(), f"akshare_err:{exc}"
+
+
+def _fetch_yfinance_hk(ticker: str) -> tuple[pd.DataFrame, str | None]:
+    norm_fn = normalize_ohlcv or _fallback_normalize_ohlcv
+    last_err: str | None = None
+    for attempt in range(2):
         try:
             hist = yf.Ticker(ticker).history(period="6mo", interval="1d", auto_adjust=True)
             clean = norm_fn(hist)
             if not clean.empty:
-                return clean, "yfinance_history", None
+                return clean, None
+            last_err = "yf_history_empty"
         except Exception as exc:
-            last_err = f"yf_history: {exc}"
+            last_err = f"yf_history_err:{exc}"
+        if attempt == 0:
+            time.sleep(1.0)
+    return pd.DataFrame(), last_err
 
-        if attempt < retries - 1:
-            time.sleep(1.5 * (attempt + 1))
 
-    ak_df = _fetch_akshare_hk_daily(ticker)
+def fetch_hk_history(ticker: str) -> tuple[pd.DataFrame, str, str | None]:
+    errors: list[str] = []
+
+    stooq_df, stooq_err = _fetch_stooq_hk_daily(ticker)
+    if not stooq_df.empty:
+        return stooq_df, "stooq", None
+    if stooq_err:
+        errors.append(stooq_err)
+
+    ak_df, ak_err = _fetch_akshare_hk_sina(ticker)
     if not ak_df.empty:
-        return ak_df, "akshare", None
+        return ak_df, "akshare_sina", None
+    if ak_err:
+        errors.append(ak_err)
 
-    return pd.DataFrame(), "NONE", last_err or "empty_ohlcv"
+    yf_df, yf_err = _fetch_yfinance_hk(ticker)
+    if not yf_df.empty:
+        return yf_df, "yfinance", None
+    if yf_err:
+        errors.append(yf_err)
+
+    return pd.DataFrame(), "NONE", " | ".join(errors) or "empty_ohlcv"
 
 
 def compute_extra_metrics(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
@@ -234,7 +266,7 @@ def compute_extra_metrics(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
 
 
 def scan_ticker(ticker: str) -> dict[str, Any]:
-    df, source, err = fetch_hk_history(ticker, retries=2)
+    df, source, err = fetch_hk_history(ticker)
     if df.empty:
         return {
             "ticker": ticker,
