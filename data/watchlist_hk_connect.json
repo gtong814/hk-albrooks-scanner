@@ -1,10 +1,23 @@
 {
+  "updated_at": "2026-12-25",
   "tickers": [
-    "01177.HK",
-    "02899.HK",
-    "06693.HK",
-    "00700.HK",
-    "09988.HK",
-    "09880.HK"
+    { "ticker": "01177.HK", "name": "中國生物製藥", "sector": "BIOTECH" },
+    { "ticker": "02228.HK", "name": "康方生物", "sector": "BIOTECH" },
+    { "ticker": "01066.HK", "name": "威高股份", "sector": "BIOTECH" },
+    { "ticker": "06855.HK", "name": "亞盛醫藥-B", "sector": "BIOTECH" },
+    { "ticker": "02268.HK", "name": "藥明合聯", "sector": "BIOTECH" },
+    { "ticker": "03696.HK", "name": "藥明生物", "sector": "BIOTECH" },
+    { "ticker": "00241.HK", "name": "阿里健康", "sector": "BIOTECH" },
+    { "ticker": "03692.HK", "name": "翰森製藥", "sector": "BIOTECH" },
+    { "ticker": "02359.HK", "name": "藥明康德", "sector": "BIOTECH" },
+    { "ticker": "09880.HK", "name": "優必選", "sector": "ROBOTICS" },
+    { "ticker": "00697.HK", "name": "首程控股", "sector": "ROBOTICS" },
+    { "ticker": "02276.HK", "name": "康耐特光學", "sector": "TECH_HARDWARE" },
+    { "ticker": "00020.HK", "name": "商湯-W", "sector": "AI_TECH" },
+    { "ticker": "00700.HK", "name": "騰訊控股", "sector": "HK_CONNECT_CORE" },
+    { "ticker": "09988.HK", "name": "阿里巴巴-W", "sector": "HK_CONNECT_CORE" },
+    { "ticker": "02318.HK", "name": "中國平安", "sector": "HK_CONNECT_CORE" },
+    { "ticker": "02899.HK", "name": "紫金礦業", "sector": "GOLD" },
+    { "ticker": "06693.HK", "name": "赤峰黃金", "sector": "GOLD" }
   ]
 }
