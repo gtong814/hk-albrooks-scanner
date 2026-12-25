@@ -24,12 +24,12 @@ jobs:
       - name: Probe HK data sources
         run: |
           python -c "import yfinance as yf; df=yf.Ticker('00700.HK').history(period='1mo'); print('YF:', len(df))" || true
-          python -c "import akshare as ak; df=ak.stock_hk_daily(symbol='00700', adjust='qfq'); print('AK:', len(df))" || true
+          python -c "import akshare as ak; fn=getattr(ak,'stock_hk_hist_sina',None); print('AK_FN:', bool(fn))" || true
 
       - name: Run Al Brooks scanner
         env:
           PYTHONPATH: .
-        run: python -m scripts.build_hk_connect_scan
+        run: python -m scripts.build_dashboard
 
       - name: Commit updated signals
         run: |
