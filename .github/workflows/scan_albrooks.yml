@@ -24,7 +24,8 @@ jobs:
       - name: Run Al Brooks scanner
         env:
           PYTHONPATH: .
-        run: python scripts/build_hk_connect_scan.py
+        run: python -m scripts.build_hk_connect_scan
+
 
       - name: Commit updated signals
         run: |
