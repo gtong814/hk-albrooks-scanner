@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,11 @@ try:
 except Exception:
     normalize_ohlcv = None
     summarize_al_brooks = None
+
+try:
+    import akshare as ak
+except Exception:
+    ak = None
 
 WATCHLIST_CANDIDATES = [
     ROOT / "data" / "watchlist_hk_connect.json",
@@ -127,6 +133,70 @@ def _fallback_summarize(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+def _fetch_akshare_hk_daily(ticker: str) -> pd.DataFrame:
+    if ak is None:
+        return pd.DataFrame()
+    code = ticker.replace(".HK", "").zfill(5)
+    try:
+        raw = ak.stock_hk_daily(symbol=code, adjust="qfq")
+        if raw is None or raw.empty:
+            return pd.DataFrame()
+        df = raw.copy()
+        rename_map = {
+            "date": "Date",
+            "open": "open",
+            "high": "high",
+            "low": "low",
+            "close": "close",
+            "volume": "volume",
+        }
+        df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
+        if "Date" in df.columns:
+            df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
+            df = df.dropna(subset=["Date"]).set_index("Date")
+        return _fallback_normalize_ohlcv(df).tail(150)
+    except Exception:
+        return pd.DataFrame()
+
+
+def fetch_hk_history(ticker: str, retries: int = 2) -> tuple[pd.DataFrame, str, str | None]:
+    last_err: str | None = None
+    norm_fn = normalize_ohlcv or _fallback_normalize_ohlcv
+
+    for attempt in range(retries):
+        try:
+            df = yf.download(
+                ticker,
+                period="6mo",
+                interval="1d",
+                auto_adjust=True,
+                progress=False,
+                threads=False,
+            )
+            clean = norm_fn(df)
+            if not clean.empty:
+                return clean, "yfinance_download", None
+        except Exception as exc:
+            last_err = f"yf_download: {exc}"
+
+        try:
+            hist = yf.Ticker(ticker).history(period="6mo", interval="1d", auto_adjust=True)
+            clean = norm_fn(hist)
+            if not clean.empty:
+                return clean, "yfinance_history", None
+        except Exception as exc:
+            last_err = f"yf_history: {exc}"
+
+        if attempt < retries - 1:
+            time.sleep(1.5 * (attempt + 1))
+
+    ak_df = _fetch_akshare_hk_daily(ticker)
+    if not ak_df.empty:
+        return ak_df, "akshare", None
+
+    return pd.DataFrame(), "NONE", last_err or "empty_ohlcv"
+
+
 def compute_extra_metrics(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
     norm_fn = normalize_ohlcv or _fallback_normalize_ohlcv
     clean = norm_fn(df)
@@ -164,22 +234,31 @@ def compute_extra_metrics(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
 
 
 def scan_ticker(ticker: str) -> dict[str, Any]:
-    try:
-        df = yf.download(
-            ticker,
-            period="6mo",
-            interval="1d",
-            auto_adjust=True,
-            progress=False,
-            threads=False,
-        )
-        if summarize_al_brooks is not None:
-            info = summarize_al_brooks(ticker, df, lookback_bars=2)
-        else:
-            info = _fallback_summarize(ticker, df)
+    df, source, err = fetch_hk_history(ticker, retries=2)
+    if df.empty:
+        return {
+            "ticker": ticker,
+            "ab_state": "ERROR",
+            "ab_signal": "NA",
+            "ab_priority": 0,
+            "ab_stop_ref": None,
+            "ab_ema20_dist_pct": None,
+            "ab_asof_date": None,
+            "last_close": None,
+            "chg_1d_pct": None,
+            "vol_ratio_20": None,
+            "data_source": source,
+            "error": err,
+        }
 
+    try:
+        info = (
+            summarize_al_brooks(ticker, df, lookback_bars=2)
+            if summarize_al_brooks is not None
+            else _fallback_summarize(ticker, df)
+        )
         metrics = compute_extra_metrics(ticker, df)
-        row = {**info, **metrics}
+        row = {**info, **metrics, "data_source": source}
         if row.get("ab_asof_date") is None:
             row["ab_state"] = "NA"
             row["ab_signal"] = "NA"
@@ -196,6 +275,7 @@ def scan_ticker(ticker: str) -> dict[str, Any]:
             "last_close": None,
             "chg_1d_pct": None,
             "vol_ratio_20": None,
+            "data_source": source,
             "error": str(exc),
         }
 
@@ -216,6 +296,7 @@ def main() -> None:
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "count": len(rows),
+        "error_count": sum(1 for r in rows if r.get("error")),
         "bull_triggers": sum(
             1 for r in rows if r.get("ab_signal") in {"BO+FT_BULL", "H2_BUY", "H1_BUY"}
         ),
@@ -226,7 +307,10 @@ def main() -> None:
     serialized = json.dumps(payload, ensure_ascii=False, indent=2)
     OUT_SIGNALS_JSON.write_text(serialized, encoding="utf-8")
     OUT_RESULTS_JSON.write_text(serialized, encoding="utf-8")
-    print(f"Wrote {len(rows)} rows to {OUT_SIGNALS_JSON} and {OUT_RESULTS_JSON}")
+    print(
+        f"Wrote {len(rows)} rows (errors={payload['error_count']}) "
+        f"to {OUT_SIGNALS_JSON} and {OUT_RESULTS_JSON}"
+    )
 
 
 if __name__ == "__main__":
