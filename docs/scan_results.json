@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-25T09:42:28.055483+00:00",
+  "generated_at_utc": "2026-12-25T09:53:58.521124+00:00",
   "count": 6,
   "error_count": 0,
   "bull_triggers": 0,
@@ -16,7 +16,9 @@
       "chg_1d_pct": 7.84,
       "vol_ratio_20": 0.86,
       "ab_watch_5": "NONE",
-      "data_source": "akshare_sina"
+      "data_source": "akshare_sina",
+      "name": "",
+      "sector": "HK_CONNECT"
     },
     {
       "ticker": "00700.HK",
@@ -30,7 +32,9 @@
       "chg_1d_pct": -0.44,
       "vol_ratio_20": 0.48,
       "ab_watch_5": "NONE",
-      "data_source": "akshare_sina"
+      "data_source": "akshare_sina",
+      "name": "",
+      "sector": "HK_CONNECT"
     },
     {
       "ticker": "06693.HK",
@@ -44,7 +48,9 @@
       "chg_1d_pct": -1.19,
       "vol_ratio_20": 0.46,
       "ab_watch_5": "NONE",
-      "data_source": "akshare_sina"
+      "data_source": "akshare_sina",
+      "name": "",
+      "sector": "HK_CONNECT"
     },
     {
       "ticker": "01177.HK",
@@ -58,7 +64,9 @@
       "chg_1d_pct": -0.55,
       "vol_ratio_20": 0.34,
       "ab_watch_5": "NONE",
-      "data_source": "akshare_sina"
+      "data_source": "akshare_sina",
+      "name": "",
+      "sector": "HK_CONNECT"
     },
     {
       "ticker": "09988.HK",
@@ -72,7 +80,9 @@
       "chg_1d_pct": -0.12,
       "vol_ratio_20": 0.32,
       "ab_watch_5": "NONE",
-      "data_source": "akshare_sina"
+      "data_source": "akshare_sina",
+      "name": "",
+      "sector": "HK_CONNECT"
     },
     {
       "ticker": "02899.HK",
@@ -86,7 +96,9 @@
       "chg_1d_pct": 0.32,
       "vol_ratio_20": 0.29,
       "ab_watch_5": "NONE",
-      "data_source": "akshare_sina"
+      "data_source": "akshare_sina",
+      "name": "",
+      "sector": "HK_CONNECT"
     }
   ]
 }
