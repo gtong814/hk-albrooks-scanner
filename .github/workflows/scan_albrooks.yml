@@ -26,7 +26,6 @@ jobs:
           PYTHONPATH: .
         run: python -m scripts.build_hk_connect_scan
 
-
       - name: Commit updated signals
         run: |
           git config user.name "github-actions[bot]"
@@ -34,5 +33,8 @@ jobs:
           git add docs/signals.json
           if ! git diff --staged --quiet; then
             git commit -m "chore: update Al Brooks HK signals"
-            git push
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main && git push && break
+              sleep 3
+            done
           fi
