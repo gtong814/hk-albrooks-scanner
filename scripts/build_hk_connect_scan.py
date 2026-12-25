@@ -271,6 +271,7 @@ def scan_ticker(session: requests.Session, ticker: str) -> dict[str, Any]:
             "ticker": ticker,
             "ab_state": "ERROR",
             "ab_signal": "NA",
+            "ab_watch_5": "NA",
             "ab_priority": 0,
             "ab_stop_ref": None,
             "ab_ema20_dist_pct": None,
@@ -283,22 +284,27 @@ def scan_ticker(session: requests.Session, ticker: str) -> dict[str, Any]:
         }
 
     try:
-        info = (
-            summarize_al_brooks(ticker, df, lookback_bars=2)
-            if summarize_al_brooks is not None
-            else _fallback_summarize(ticker, df)
-        )
+        if summarize_al_brooks is not None:
+            info_2 = summarize_al_brooks(ticker, df, lookback_bars=2)
+            info_5 = summarize_al_brooks(ticker, df, lookback_bars=5)
+            watch_5 = info_5.get("ab_signal", "NONE")
+        else:
+            info_2 = _fallback_summarize(ticker, df)
+            watch_5 = "NONE"
+
         metrics = compute_extra_metrics(ticker, df)
-        row = {**info, **metrics, "data_source": source}
+        row = {**info_2, **metrics, "ab_watch_5": watch_5, "data_source": source}
         if row.get("ab_asof_date") is None:
             row["ab_state"] = "NA"
             row["ab_signal"] = "NA"
+            row["ab_watch_5"] = "NA"
         return row
     except Exception as exc:
         return {
             "ticker": ticker,
             "ab_state": "ERROR",
             "ab_signal": "NA",
+            "ab_watch_5": "NA",
             "ab_priority": 0,
             "ab_stop_ref": None,
             "ab_ema20_dist_pct": None,
@@ -326,7 +332,7 @@ def main() -> None:
         rows.append(row)
         print(
             f"[{idx}/{len(tickers)}] {t} -> source={row.get('data_source')} "
-            f"signal={row.get('ab_signal')} err={row.get('error')}"
+            f"signal={row.get('ab_signal')} watch5={row.get('ab_watch_5')} err={row.get('error')}"
         )
 
     rows.sort(
@@ -334,6 +340,7 @@ def main() -> None:
             abs(int(r.get("ab_priority") or 0)),
             int(r.get("ab_priority") or 0),
             float(r.get("vol_ratio_20") or 0.0),
+            float(r.get("ab_ema20_dist_pct") or -999.0),
         ),
         reverse=True,
     )
