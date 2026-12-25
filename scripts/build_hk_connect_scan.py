@@ -48,6 +48,9 @@ DEFAULT_TICKERS = [
     "02276.HK",
 ]
 
+REQUEST_TIMEOUT = 8
+MAX_RUNTIME_SECONDS = 480
+
 
 def normalize_hk_ticker(raw: Any) -> str:
     if isinstance(raw, dict):
@@ -135,17 +138,16 @@ def _fallback_summarize(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def _fetch_stooq_hk_daily(ticker: str) -> tuple[pd.DataFrame, str | None]:
+def _fetch_stooq_hk_daily(session: requests.Session, ticker: str) -> tuple[pd.DataFrame, str | None]:
     digits = "".join(ch for ch in ticker.replace(".HK", "") if ch.isdigit())
     if not digits:
         return pd.DataFrame(), "invalid_hk_ticker"
     candidates = [f"{int(digits)}.hk", f"{digits.zfill(4)}.hk"]
-    headers = {"User-Agent": "Mozilla/5.0"}
     last_err: str | None = None
     for sym in candidates:
         url = f"https://stooq.com/q/d/l/?s={sym}&i=d"
         try:
-            resp = requests.get(url, headers=headers, timeout=15)
+            resp = session.get(url, timeout=REQUEST_TIMEOUT)
             resp.raise_for_status()
             text = resp.text.strip()
             if not text or "No data" in text or "Date,Open" not in text:
@@ -177,9 +179,11 @@ def _fetch_akshare_hk_sina(ticker: str) -> tuple[pd.DataFrame, str | None]:
         if raw is None or raw.empty:
             return pd.DataFrame(), "akshare_empty"
         df = raw.copy()
-        if "date" in df.columns:
-            df["date"] = pd.to_datetime(df["date"], errors="coerce")
-            df = df.dropna(subset=["date"]).set_index("date")
+        for date_col in ("date", "Date", "日期"):
+            if date_col in df.columns:
+                df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
+                df = df.dropna(subset=[date_col]).set_index(date_col)
+                break
         clean = _fallback_normalize_ohlcv(df).tail(180)
         if clean.empty:
             return pd.DataFrame(), "akshare_clean_empty"
@@ -190,25 +194,20 @@ def _fetch_akshare_hk_sina(ticker: str) -> tuple[pd.DataFrame, str | None]:
 
 def _fetch_yfinance_hk(ticker: str) -> tuple[pd.DataFrame, str | None]:
     norm_fn = normalize_ohlcv or _fallback_normalize_ohlcv
-    last_err: str | None = None
-    for attempt in range(2):
-        try:
-            hist = yf.Ticker(ticker).history(period="6mo", interval="1d", auto_adjust=True)
-            clean = norm_fn(hist)
-            if not clean.empty:
-                return clean, None
-            last_err = "yf_history_empty"
-        except Exception as exc:
-            last_err = f"yf_history_err:{exc}"
-        if attempt == 0:
-            time.sleep(1.0)
-    return pd.DataFrame(), last_err
+    try:
+        hist = yf.Ticker(ticker).history(period="6mo", interval="1d", auto_adjust=True)
+        clean = norm_fn(hist)
+        if not clean.empty:
+            return clean, None
+        return pd.DataFrame(), "yf_history_empty"
+    except Exception as exc:
+        return pd.DataFrame(), f"yf_history_err:{exc}"
 
 
-def fetch_hk_history(ticker: str) -> tuple[pd.DataFrame, str, str | None]:
+def fetch_hk_history(session: requests.Session, ticker: str) -> tuple[pd.DataFrame, str, str | None]:
     errors: list[str] = []
 
-    stooq_df, stooq_err = _fetch_stooq_hk_daily(ticker)
+    stooq_df, stooq_err = _fetch_stooq_hk_daily(session, ticker)
     if not stooq_df.empty:
         return stooq_df, "stooq", None
     if stooq_err:
@@ -265,8 +264,8 @@ def compute_extra_metrics(ticker: str, df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def scan_ticker(ticker: str) -> dict[str, Any]:
-    df, source, err = fetch_hk_history(ticker)
+def scan_ticker(session: requests.Session, ticker: str) -> dict[str, Any]:
+    df, source, err = fetch_hk_history(session, ticker)
     if df.empty:
         return {
             "ticker": ticker,
@@ -313,8 +312,22 @@ def scan_ticker(ticker: str) -> dict[str, Any]:
 
 
 def main() -> None:
+    start_ts = time.monotonic()
     tickers = load_watchlist()
-    rows = [scan_ticker(t) for t in tickers]
+    rows: list[dict[str, Any]] = []
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0"})
+
+    for idx, t in enumerate(tickers, start=1):
+        if time.monotonic() - start_ts > MAX_RUNTIME_SECONDS:
+            print(f"[WARN] Reached runtime cap at {idx}/{len(tickers)} ({t}), stopping early.")
+            break
+        row = scan_ticker(session, t)
+        rows.append(row)
+        print(
+            f"[{idx}/{len(tickers)}] {t} -> source={row.get('data_source')} "
+            f"signal={row.get('ab_signal')} err={row.get('error')}"
+        )
 
     rows.sort(
         key=lambda r: (
