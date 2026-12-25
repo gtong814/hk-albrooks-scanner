@@ -38,14 +38,14 @@ OUT_SIGNALS_JSON = ROOT / "docs" / "signals.json"
 OUT_RESULTS_JSON = ROOT / "docs" / "scan_results.json"
 
 DEFAULT_TICKERS = [
-    "01177.HK",
-    "02899.HK",
-    "06693.HK",
-    "00700.HK",
-    "09988.HK",
-    "09880.HK",
-    "00697.HK",
-    "02276.HK",
+    {"ticker": "01177.HK", "name": "中國生物製藥", "sector": "BIOTECH"},
+    {"ticker": "02899.HK", "name": "紫金礦業", "sector": "GOLD"},
+    {"ticker": "06693.HK", "name": "赤峰黃金", "sector": "GOLD"},
+    {"ticker": "00700.HK", "name": "騰訊控股", "sector": "HK_CONNECT_CORE"},
+    {"ticker": "09988.HK", "name": "阿里巴巴-W", "sector": "HK_CONNECT_CORE"},
+    {"ticker": "09880.HK", "name": "優必選", "sector": "ROBOTICS"},
+    {"ticker": "00697.HK", "name": "首程控股", "sector": "ROBOTICS"},
+    {"ticker": "02276.HK", "name": "康耐特光學", "sector": "TECH_HARDWARE"},
 ]
 
 REQUEST_TIMEOUT = 8
@@ -65,7 +65,7 @@ def normalize_hk_ticker(raw: Any) -> str:
     return f"{digits.zfill(4)}.HK" if digits else ""
 
 
-def load_watchlist() -> list[str]:
+def load_watchlist_meta() -> list[dict[str, str]]:
     for path in WATCHLIST_CANDIDATES:
         if not path.exists():
             continue
@@ -84,16 +84,33 @@ def load_watchlist() -> list[str]:
                     raw_items = val
                     break
 
-        tickers: list[str] = []
+        items: list[dict[str, str]] = []
         seen: set[str] = set()
         for item in raw_items:
             norm = normalize_hk_ticker(item)
-            if norm and norm not in seen:
-                seen.add(norm)
-                tickers.append(norm)
-        if tickers:
-            return tickers
-    return DEFAULT_TICKERS.copy()
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            if isinstance(item, dict):
+                items.append(
+                    {
+                        "ticker": norm,
+                        "name": str(item.get("name") or ""),
+                        "sector": str(item.get("sector") or "HK_CONNECT"),
+                    }
+                )
+            else:
+                items.append(
+                    {
+                        "ticker": norm,
+                        "name": "",
+                        "sector": "HK_CONNECT",
+                    }
+                )
+        if items:
+            return items
+
+    return [dict(item) for item in DEFAULT_TICKERS]
 
 
 def _fallback_normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
@@ -319,20 +336,26 @@ def scan_ticker(session: requests.Session, ticker: str) -> dict[str, Any]:
 
 def main() -> None:
     start_ts = time.monotonic()
-    tickers = load_watchlist()
+    watchlist = load_watchlist_meta()
     rows: list[dict[str, Any]] = []
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0"})
 
-    for idx, t in enumerate(tickers, start=1):
+    for idx, meta in enumerate(watchlist, start=1):
         if time.monotonic() - start_ts > MAX_RUNTIME_SECONDS:
-            print(f"[WARN] Reached runtime cap at {idx}/{len(tickers)} ({t}), stopping early.")
+            print(
+                f"[WARN] Reached runtime cap at {idx}/{len(watchlist)} "
+                f"({meta['ticker']}), stopping early."
+            )
             break
-        row = scan_ticker(session, t)
+        row = scan_ticker(session, meta["ticker"])
+        row["name"] = meta["name"]
+        row["sector"] = meta["sector"]
         rows.append(row)
         print(
-            f"[{idx}/{len(tickers)}] {t} -> source={row.get('data_source')} "
-            f"signal={row.get('ab_signal')} watch5={row.get('ab_watch_5')} err={row.get('error')}"
+            f"[{idx}/{len(watchlist)}] {meta['ticker']} ({meta['sector']}) -> "
+            f"source={row.get('data_source')} signal={row.get('ab_signal')} "
+            f"watch5={row.get('ab_watch_5')} err={row.get('error')}"
         )
 
     rows.sort(
